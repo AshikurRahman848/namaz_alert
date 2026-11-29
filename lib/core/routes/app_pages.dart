@@ -7,7 +7,9 @@ import 'package:namaz_alert/features/group/controller/group_controller.dart';
 import 'package:namaz_alert/features/group/view/create_group_screen.dart';
 import 'package:namaz_alert/features/group/view/group_detail_screen.dart';
 import 'package:namaz_alert/features/group/view/groups_screen.dart';
-import 'package:namaz_alert/features/home/view/home_screen.dart';
+import 'package:namaz_alert/features/hadith/controller/hadith_controller.dart';
+import 'package:namaz_alert/features/hadith/view/hadith_screen.dart';
+import 'package:namaz_alert/features/home/view/main_shell_screen.dart';
 import 'package:namaz_alert/features/prayer/controller/prayer_controller.dart';
 
 class AppPages {
@@ -29,10 +31,18 @@ class AppPages {
     ),
     GetPage(
       name: AppRoutes.home,
-      page: () => const HomeScreen(),
+      page: () => const MainShellScreen(),
       binding: BindingsBuilder(() {
         Get.put(PrayerController(), permanent: true);
         Get.put(GroupController(), permanent: true);
+        Get.put(HadithController(), permanent: true);
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.hadith,
+      page: () => const HadithScreen(),
+      binding: BindingsBuilder(() {
+        Get.put(HadithController());
       }),
     ),
     GetPage(

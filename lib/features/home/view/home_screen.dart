@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:namaz_alert/core/constants/app_colors.dart';
 import 'package:namaz_alert/core/routes/app_routes.dart';
 import 'package:namaz_alert/features/auth/controller/auth_controller.dart';
+import 'package:namaz_alert/features/home/view/main_shell_screen.dart';
 import 'package:namaz_alert/features/prayer/controller/prayer_controller.dart';
 import 'package:namaz_alert/features/prayer/model/prayer_time_model.dart';
 
@@ -71,7 +72,13 @@ class HomeScreen extends StatelessWidget {
               ),
               actions: [
                 IconButton(
-                  onPressed: () => Get.toNamed(AppRoutes.groups),
+                  onPressed: () {
+                    if (Get.isRegistered<MainNavigationController>()) {
+                      Get.find<MainNavigationController>().changeTab(1);
+                    } else {
+                      Get.toNamed(AppRoutes.groups);
+                    }
+                  },
                   icon: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -220,7 +227,13 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => Get.toNamed(AppRoutes.groups),
+        onPressed: () {
+          if (Get.isRegistered<MainNavigationController>()) {
+            Get.find<MainNavigationController>().changeTab(1);
+          } else {
+            Get.toNamed(AppRoutes.groups);
+          }
+        },
         backgroundColor: AppColors.primary,
         elevation: 8,
         icon: const Icon(Icons.group_add, color: Colors.white),
