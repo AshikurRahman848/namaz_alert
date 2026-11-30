@@ -253,6 +253,7 @@ class GroupsScreen extends StatelessWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'groups_create_fab',
         onPressed: () => Get.toNamed(AppRoutes.createGroup),
         backgroundColor: AppColors.primary,
         elevation: 8,

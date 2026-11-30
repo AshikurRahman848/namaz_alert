@@ -227,6 +227,7 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'home_groups_fab',
         onPressed: () {
           if (Get.isRegistered<MainNavigationController>()) {
             Get.find<MainNavigationController>().changeTab(1);
