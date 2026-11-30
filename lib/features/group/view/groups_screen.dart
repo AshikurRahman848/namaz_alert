@@ -244,6 +244,9 @@ class GroupsScreen extends StatelessWidget {
                       ).animate(delay: Duration(milliseconds: i * 80)).slideY(begin: 0.3).fadeIn();
                     }),
 
+                    const SizedBox(height: 16),
+                    _SuggestedGroupsSection(groupCtrl: groupCtrl),
+
                     const SizedBox(height: 100),
                   ],
                 ),
@@ -788,9 +791,169 @@ class _EmptyGroupsView extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 24),
+          _SuggestedGroupsSection(groupCtrl: groupCtrl),
+          const SizedBox(height: 80),
         ],
       ),
     );
+  }
+}
+
+class _SuggestedGroupsSection extends StatelessWidget {
+  final GroupController groupCtrl;
+  const _SuggestedGroupsSection({required this.groupCtrl});
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final list = groupCtrl.suggestedGroups;
+      final isLoading = groupCtrl.isLoadingSuggestions.value;
+
+      if (!isLoading && list.isEmpty) {
+        return const SizedBox.shrink();
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Suggested Groups ✨',
+                style: GoogleFonts.nunito(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.primary,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: isLoading ? null : groupCtrl.fetchSuggestedGroups,
+                icon: isLoading
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.primary,
+                        ),
+                      )
+                    : const Icon(Icons.refresh_rounded,
+                        size: 20, color: AppColors.primary),
+                tooltip: 'Refresh suggestions',
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ...list.map((g) {
+            final groupId = g['groupId'] as String;
+            final groupName = g['groupName'] as String;
+            final city = g['city'] as String;
+            final memberCount = g['memberCount'] as int? ?? 1;
+            final isPending = g['isPending'] as bool? ?? false;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border:
+                    Border.all(color: AppColors.primary.withValues(alpha: 0.12)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.03),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Center(
+                      child: Text('🕌', style: TextStyle(fontSize: 20)),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          groupName,
+                          style: GoogleFonts.nunito(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          '$city • $memberCount জন সদস্য',
+                          style: GoogleFonts.nunito(
+                            fontSize: 12,
+                            color: AppColors.textGrey,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  isPending
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            'Pending',
+                            style: GoogleFonts.nunito(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Colors.orange.shade800,
+                            ),
+                          ),
+                        )
+                      : ElevatedButton(
+                          onPressed: () => groupCtrl.sendJoinRequest(groupId),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 8),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          child: Text(
+                            'Join',
+                            style: GoogleFonts.nunito(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                ],
+              ),
+            );
+          }),
+        ],
+      );
+    });
   }
 }
 

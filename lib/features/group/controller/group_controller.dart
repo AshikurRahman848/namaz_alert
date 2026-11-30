@@ -22,6 +22,9 @@ class GroupController extends GetxController {
 
   final RxList<GroupModel> groups = <GroupModel>[].obs;
   final RxList<GroupModel> pendingGroups = <GroupModel>[].obs;
+  final RxList<Map<String, dynamic>> suggestedGroups =
+      <Map<String, dynamic>>[].obs;
+  final RxBool isLoadingSuggestions = false.obs;
   final RxBool isLoading = false.obs;
   final RxString errorMessage = ''.obs;
 
@@ -81,10 +84,49 @@ class GroupController extends GetxController {
         .listen((snapshot) {
       pendingGroups.assignAll(
           snapshot.docs.map((doc) => GroupModel.fromJson(doc.data())).toList());
+      fetchSuggestedGroups();
     }, onError: (e) {
       // ignore: avoid_print
       print('Listen to pending groups error: $e');
     });
+
+    fetchSuggestedGroups();
+  }
+
+  /// Fetch suggested/available groups that the current user is not yet a member of
+  Future<void> fetchSuggestedGroups() async {
+    final currentUid = _authController.currentUser.value?.uid ?? '';
+    if (currentUid.isEmpty) {
+      suggestedGroups.clear();
+      return;
+    }
+
+    isLoadingSuggestions.value = true;
+    try {
+      final snap = await _firestore.collection('groups').limit(20).get();
+      final List<Map<String, dynamic>> list = [];
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final memberUids =
+            List<String>.from(data['memberUids'] as List<dynamic>? ?? []);
+        if (memberUids.contains(currentUid)) continue;
+
+        final pendingUids = List<String>.from(
+            data['pendingRequestUids'] as List<dynamic>? ?? []);
+        list.add({
+          'groupId': doc.id,
+          'groupName': (data['name'] as String?)?.trim() ?? 'Namaz Group',
+          'city': (data['city'] as String?)?.trim() ?? 'Dhaka',
+          'memberCount': memberUids.length,
+          'isPending': pendingUids.contains(currentUid),
+        });
+      }
+      suggestedGroups.assignAll(list);
+    } catch (e) {
+      debugPrint('Fetch suggested groups error: $e');
+    } finally {
+      isLoadingSuggestions.value = false;
+    }
   }
 
   /// Create a new group and save to Firestore
@@ -340,6 +382,7 @@ class GroupController extends GetxController {
         backgroundColor: const Color(0xFF1B5E20),
         colorText: Colors.white,
       );
+      await fetchSuggestedGroups();
       return true;
     } catch (e) {
       // ignore: avoid_print
@@ -513,6 +556,7 @@ class GroupController extends GetxController {
         backgroundColor: const Color(0xFF1B5E20),
         colorText: Colors.white,
       );
+      await fetchSuggestedGroups();
       return true;
     } catch (e) {
       // ignore: avoid_print
@@ -660,6 +704,7 @@ class GroupController extends GetxController {
         backgroundColor: const Color(0xFF1B5E20),
         colorText: Colors.white,
       );
+      await fetchSuggestedGroups();
       return true;
     } catch (e) {
       // ignore: avoid_print
