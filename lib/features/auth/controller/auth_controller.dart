@@ -14,7 +14,10 @@ class AuthController extends GetxController {
   final _auth = FirebaseAuth.instance;
   final _firestore = AppFirestore.instance;
   final _storage = GetStorage();
-  final _googleSignIn = GoogleSignIn();
+  final _googleSignIn = GoogleSignIn(
+    serverClientId:
+        '151048879095-qtaihqlkhfkse12un0k2hadd3mq8qb6n.apps.googleusercontent.com',
+  );
 
   final Rx<UserModel?> currentUser = Rx<UserModel?>(null);
   final RxBool isLoading = false.obs;
@@ -241,7 +244,7 @@ class AuthController extends GetxController {
     } on FirebaseAuthException catch (e) {
       errorMessage.value = _authErrorMessage(e.code);
     } catch (e) {
-      errorMessage.value = 'Google sign-in failed. Please try again.';
+      errorMessage.value = 'Google sign-in failed: $e';
     } finally {
       isLoading.value = false;
     }
