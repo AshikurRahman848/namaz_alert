@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -23,18 +25,34 @@ class GroupController extends GetxController {
   final RxBool isLoading = false.obs;
   final RxString errorMessage = ''.obs;
 
+  StreamSubscription? _groupsSub;
+  StreamSubscription? _pendingGroupsSub;
+  bool _isSyncing = false;
+  bool _needsResync = false;
+  String? _queuedPreferredGroupId;
+  bool _queuedAllowImmediate = false;
+
   @override
   void onInit() {
     super.onInit();
     _listenToGroups();
     ever(_authController.currentUser, (_) {
       _listenToGroups();
-      syncPrayerNotifications();
     });
+  }
+
+  @override
+  void onClose() {
+    _groupsSub?.cancel();
+    _pendingGroupsSub?.cancel();
+    super.onClose();
   }
 
   /// Real-time Firestore listener for user's groups and pending requests
   void _listenToGroups() {
+    _groupsSub?.cancel();
+    _pendingGroupsSub?.cancel();
+
     final uid = _authController.currentUser.value?.uid;
     if (uid == null) {
       syncPrayerNotifications();
@@ -42,7 +60,7 @@ class GroupController extends GetxController {
     }
 
     // Listen to groups where user is an active member
-    _firestore
+    _groupsSub = _firestore
         .collection('groups')
         .where('memberUids', arrayContains: uid)
         .snapshots()
@@ -56,7 +74,7 @@ class GroupController extends GetxController {
     });
 
     // Listen to groups where user has sent a pending join request
-    _firestore
+    _pendingGroupsSub = _firestore
         .collection('groups')
         .where('pendingRequestUids', arrayContains: uid)
         .snapshots()
@@ -771,10 +789,30 @@ class GroupController extends GetxController {
   ///   Cancel any prior notifications, and schedule strictly from the active group's times.
   /// - If user has NOT joined any group (myGroups.isEmpty):
   ///   Cancel any prior notifications, and schedule strictly from the API prayer times.
+  /// Pick a random local Hadith instantly (zero network latency during alarm scheduling)
+  String? _pickInstantHadithText() {
+    try {
+      final list = HadithService.getLocalHadiths(book: 'all');
+      if (list.isEmpty) return null;
+      final hadith = list[Random().nextInt(list.length)];
+      return '${hadith.fullText}\n— ${hadith.referenceText}';
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> syncPrayerNotifications({
     String? preferredGroupId,
     bool allowImmediateAlert = false,
   }) async {
+    if (_isSyncing) {
+      _needsResync = true;
+      _queuedPreferredGroupId = preferredGroupId ?? _queuedPreferredGroupId;
+      _queuedAllowImmediate = _queuedAllowImmediate || allowImmediateAlert;
+      return;
+    }
+
+    _isSyncing = true;
     try {
       // 1. Cancel all previous notifications first to prevent duplicates/ghost alarms
       await NotificationService.cancelAll();
@@ -824,6 +862,19 @@ class GroupController extends GetxController {
       }
     } catch (e) {
       debugPrint('Sync prayer notifications error: $e');
+    } finally {
+      _isSyncing = false;
+      if (_needsResync) {
+        final nextPreferred = _queuedPreferredGroupId;
+        final nextImmediate = _queuedAllowImmediate;
+        _needsResync = false;
+        _queuedPreferredGroupId = null;
+        _queuedAllowImmediate = false;
+        await syncPrayerNotifications(
+          preferredGroupId: nextPreferred,
+          allowImmediateAlert: nextImmediate,
+        );
+      }
     }
   }
 
@@ -863,12 +914,7 @@ class GroupController extends GetxController {
         rawMinute.clamp(0, 59),
       );
 
-      String? hadithForNotification;
-      try {
-        final hadith = await HadithService.fetchRandom();
-        hadithForNotification =
-            '${hadith.fullText}\n— ${hadith.bookDisplayName}';
-      } catch (_) {}
+      final hadithForNotification = _pickInstantHadithText();
 
       await NotificationService.scheduleNamazNotification(
         id: notifId++,
@@ -886,17 +932,30 @@ class GroupController extends GetxController {
     GroupModel group, {
     bool allowImmediateAlert = false,
   }) async {
-    PrayerTimeModel? prayerTimes;
-    try {
-      prayerTimes = await PrayerService.fetchByCity(
-        city: group.city,
-        country: group.country,
-        method: group.calculationMethod,
-      );
-    } catch (_) {}
-
     final settings = group.notificationSettings;
     final enabledMap = settings.enabledMap;
+
+    final needsApiFallback = AppConstants.namazNames.any(
+      (name) =>
+          enabledMap[name] == true &&
+          (group.customPrayerTimes[name] == null ||
+              group.customPrayerTimes[name]!.isEmpty),
+    );
+
+    PrayerTimeModel? prayerTimes;
+    if (needsApiFallback) {
+      if (Get.isRegistered<PrayerController>()) {
+        prayerTimes = Get.find<PrayerController>().todayPrayers.value;
+      }
+      try {
+        prayerTimes ??= await PrayerService.fetchByCity(
+          city: group.city,
+          country: group.country,
+          method: group.calculationMethod,
+        );
+      } catch (_) {}
+    }
+
     int notifId = 200;
 
     for (final name in AppConstants.namazNames) {
@@ -930,15 +989,9 @@ class GroupController extends GetxController {
             rawMinute.clamp(0, 59),
           );
 
-          // Attach a curated/API Hadith to the scheduled notification
-          String? hadithForNotification;
-          if (settings.hadithEnabled) {
-            try {
-              final hadith = await HadithService.fetchRandom();
-              hadithForNotification =
-                  '${hadith.fullText}\n— ${hadith.bookDisplayName}';
-            } catch (_) {}
-          }
+          // Attach a curated Hadith instantly to the scheduled notification
+          final hadithForNotification =
+              settings.hadithEnabled ? _pickInstantHadithText() : null;
 
           await NotificationService.scheduleNamazNotification(
             id: notifId++,
