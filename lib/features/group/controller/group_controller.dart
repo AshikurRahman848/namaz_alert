@@ -56,8 +56,11 @@ class GroupController extends GetxController {
     _groupsSub?.cancel();
     _pendingGroupsSub?.cancel();
 
+    groups.clear();
+    pendingGroups.clear();
+    suggestedGroups.clear();
     final uid = _authController.currentUser.value?.uid;
-    if (uid == null) {
+    if (uid == null || uid.isEmpty) {
       syncPrayerNotifications();
       return;
     }
@@ -140,8 +143,7 @@ class GroupController extends GetxController {
     errorMessage.value = '';
 
     try {
-      var user = _authController.currentUser.value;
-      user ??= await _authController.ensureUserLoaded();
+      final user = await _authController.ensureUserLoaded();
 
       if (user == null) {
         errorMessage.value = 'User not logged in. Please restart app.';
@@ -352,8 +354,7 @@ class GroupController extends GetxController {
     errorMessage.value = '';
 
     try {
-      var user = _authController.currentUser.value;
-      user ??= await _authController.ensureUserLoaded();
+      final user = await _authController.ensureUserLoaded();
 
       if (user == null) {
         errorMessage.value = 'Please log in first.';
@@ -369,10 +370,31 @@ class GroupController extends GetxController {
         requestedAt: DateTime.now(),
       );
 
-      await _firestore.collection('groups').doc(groupId).update({
-        'joinRequests': FieldValue.arrayUnion([request.toJson()]),
-        'pendingRequestUids': FieldValue.arrayUnion([user.uid]),
+      final groupRef = _firestore.collection('groups').doc(groupId);
+      final sent = await _firestore.runTransaction<bool>((transaction) async {
+        final snapshot = await transaction.get(groupRef);
+        final data = snapshot.data();
+        if (data == null) throw StateError('Group not found.');
+        final group = GroupModel.fromJson(data);
+        final memberUids = List<String>.from(data['memberUids'] ?? []);
+        final pendingUids = List<String>.from(data['pendingRequestUids'] ?? []);
+        if (group.isAdmin(user.uid) ||
+            group.isMember(user.uid) ||
+            memberUids.contains(user.uid) ||
+            pendingUids.contains(user.uid)) {
+          return false;
+        }
+        transaction.update(groupRef, {
+          'joinRequests': FieldValue.arrayUnion([request.toJson()]),
+          'pendingRequestUids': FieldValue.arrayUnion([user.uid]),
+        });
+        return true;
       });
+      if (!sent) {
+        errorMessage.value = 'আপনি ইতিমধ্যে সদস্য অথবা অনুরোধ পাঠিয়েছেন।';
+        await fetchSuggestedGroups();
+        return false;
+      }
 
       Get.snackbar(
         '✅ অনুরোধ পাঠানো হয়েছে!',

@@ -4,6 +4,37 @@ import 'package:namaz_alert/features/group/model/group_model.dart';
 import 'package:namaz_alert/features/prayer/model/prayer_time_model.dart';
 
 void main() {
+  test('Partial Firestore profile retains the document identity and groups',
+      () {
+    final user = UserModel.fromJson({
+      'groupIds': ['created-group'],
+    }, documentId: 'creator-uid');
+    expect(user.uid, 'creator-uid');
+    expect(user.groupIds, ['created-group']);
+    expect(UserModel.fromJson(user.toJson()).uid, 'creator-uid');
+
+    final group = GroupModel.create(
+      name: 'My group',
+      adminUid: 'creator-uid',
+      adminName: 'Creator',
+      adminEmail: '',
+      city: 'Dhaka',
+      country: 'Bangladesh',
+    );
+    expect(group.isAdmin(user.uid), isTrue);
+    expect(group.isMember(user.uid), isTrue);
+  });
+
+  test('Document identity overrides an empty or stale profile UID', () {
+    for (final storedUid in ['', 'outdated-uid']) {
+      final user = UserModel.fromJson(
+        {'uid': storedUid},
+        documentId: 'authenticated-uid',
+      );
+      expect(user.uid, 'authenticated-uid');
+    }
+  });
+
   test('PrayerTimeModel time parsing test', () {
     const rawTimes = {
       'data': {
@@ -100,7 +131,8 @@ void main() {
     expect(group.isPendingRequest('unknown_user'), false);
   });
 
-  test('GroupModel.fromJson parses dynamic nested maps without casting error', () {
+  test('GroupModel.fromJson parses dynamic nested maps without casting error',
+      () {
     final Map<String, dynamic> rawDoc = {
       'id': 'grp-789',
       'name': 'Test Dynamic Group',

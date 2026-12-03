@@ -49,7 +49,8 @@ class AuthController extends GetxController {
     try {
       final data = _storage.read(AppConstants.keyUser);
       if (data != null && data is Map) {
-        return UserModel.fromJson(Map<String, dynamic>.from(data));
+        final user = UserModel.fromJson(Map<String, dynamic>.from(data));
+        return user.uid.isEmpty ? null : user;
       }
     } catch (e) {
       // ignore: avoid_print
@@ -69,7 +70,7 @@ class AuthController extends GetxController {
     try {
       final doc = await _firestore.collection('users').doc(uid).get();
       if (doc.exists && doc.data() != null) {
-        final user = UserModel.fromJson(doc.data()!);
+        final user = UserModel.fromJson(doc.data()!, documentId: doc.id);
         currentUser.value = user;
         await saveUserToStorage(user);
         return;
@@ -168,7 +169,9 @@ class AuthController extends GetxController {
 
   /// Ensure user is loaded, resolving from Firebase Auth if necessary
   Future<UserModel?> ensureUserLoaded() async {
-    if (currentUser.value != null) {
+    if (currentUser.value?.uid.isNotEmpty == true &&
+        (_auth.currentUser == null ||
+            currentUser.value!.uid == _auth.currentUser!.uid)) {
       return currentUser.value;
     }
     final fbUser = _auth.currentUser;

@@ -27,7 +27,7 @@ class UserModel {
         'createdAt': createdAt.toIso8601String(),
       };
 
-  factory UserModel.fromJson(Map<String, dynamic> json) {
+  factory UserModel.fromJson(Map<String, dynamic> json, {String? documentId}) {
     DateTime parsedDate;
     final rawCreated = json['createdAt'];
     if (rawCreated is String) {
@@ -42,7 +42,8 @@ class UserModel {
     }
 
     return UserModel(
-      uid: json['uid']?.toString() ?? '',
+      // Firestore document identity is authoritative, even for partial profiles.
+      uid: documentId ?? json['uid']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
       photoUrl: json['photoUrl']?.toString(),
