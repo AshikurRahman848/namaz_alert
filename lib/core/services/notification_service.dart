@@ -66,6 +66,7 @@ class NotificationService {
         AndroidFlutterLocalNotificationsPlugin>();
 
     // Delete older cached channels so Android OS updates sound and importance
+    await androidImpl?.deleteNotificationChannel('namaz_adhan_channel_v9');
     await androidImpl?.deleteNotificationChannel('namaz_adhan_channel_v8');
     await androidImpl?.deleteNotificationChannel('namaz_adhan_channel_v7');
     await androidImpl?.deleteNotificationChannel('namaz_adhan_channel_v6');
@@ -79,7 +80,8 @@ class NotificationService {
     await androidImpl?.deleteNotificationChannel('namaz_channel_v2');
     await androidImpl?.deleteNotificationChannel('namaz_channel');
 
-    const adhanSound = RawResourceAndroidNotificationSound('adhan');
+    // Three 10-second clips with 5-second gaps; playback ends after 40 seconds.
+    const adhanSound = RawResourceAndroidNotificationSound('adhan_alert');
 
     const namazChannel = AndroidNotificationChannel(
       AppConstants.namazChannelId,
@@ -244,7 +246,7 @@ class NotificationService {
         importance: Importance.max,
         priority: Priority.max,
         playSound: true,
-        sound: const RawResourceAndroidNotificationSound('adhan'),
+        sound: const RawResourceAndroidNotificationSound('adhan_alert'),
         enableVibration: true,
         audioAttributesUsage: AudioAttributesUsage.alarm,
         fullScreenIntent: true,
@@ -336,7 +338,7 @@ class NotificationService {
             importance: Importance.max,
             priority: Priority.max,
             playSound: true,
-            sound: const RawResourceAndroidNotificationSound('adhan'),
+            sound: const RawResourceAndroidNotificationSound('adhan_alert'),
             enableVibration: true,
             audioAttributesUsage: AudioAttributesUsage.alarm,
             fullScreenIntent: true,
@@ -464,7 +466,7 @@ class NotificationService {
         importance: Importance.max,
         priority: Priority.max,
         playSound: true,
-        sound: RawResourceAndroidNotificationSound('adhan'),
+        sound: RawResourceAndroidNotificationSound('adhan_alert'),
         enableVibration: true,
         audioAttributesUsage: AudioAttributesUsage.notification,
         fullScreenIntent: true,
