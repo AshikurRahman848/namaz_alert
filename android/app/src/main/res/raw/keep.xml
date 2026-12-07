@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Resources referenced only by name from Dart (notification sound / icon).
+     Without this the release resource shrinker removes them and the
+     notification fails silently or plays no Adhan sound. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/adhan_alert,@raw/adhan,@mipmap/ic_launcher,@drawable/*" />

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:namaz_alert/core/constants/app_constants.dart';
@@ -55,6 +56,16 @@ class NotificationService {
               AndroidFlutterLocalNotificationsPlugin>();
       await androidImplementation?.requestNotificationsPermission();
       await androidImplementation?.requestExactAlarmsPermission();
+    } catch (_) {}
+
+    // Ask once to be excluded from battery optimization. Without this, Doze
+    // and OEM battery savers (Xiaomi, Vivo, Oppo, Realme, Samsung...) delay or
+    // drop alarms while the screen is off and the app is not running.
+    try {
+      if (defaultTargetPlatform == TargetPlatform.android &&
+          !await Permission.ignoreBatteryOptimizations.isGranted) {
+        await Permission.ignoreBatteryOptimizations.request();
+      }
     } catch (_) {}
 
     // Create notification channels
