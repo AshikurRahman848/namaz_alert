@@ -9,7 +9,6 @@ import 'package:namaz_alert/core/firebase/firestore_instance.dart';
 import 'package:namaz_alert/core/services/fcm_service.dart';
 import 'package:namaz_alert/core/services/hadith_service.dart';
 import 'package:namaz_alert/core/services/notification_service.dart';
-import 'package:namaz_alert/core/services/adhan_audio_service.dart';
 import 'package:namaz_alert/core/services/prayer_service.dart';
 import 'package:namaz_alert/features/auth/controller/auth_controller.dart';
 import 'package:namaz_alert/features/group/model/group_model.dart';
@@ -70,14 +69,20 @@ class GroupController extends GetxController {
         .collection('groups')
         .where('memberUids', arrayContains: uid)
         .snapshots()
-        .listen((snapshot) {
-      groups.assignAll(
-          snapshot.docs.map((doc) => GroupModel.fromJson(doc.data())).toList());
-      syncPrayerNotifications();
-    }, onError: (e) {
-      // ignore: avoid_print
-      print('Listen to groups error: $e');
-    });
+        .listen(
+          (snapshot) {
+            groups.assignAll(
+              snapshot.docs
+                  .map((doc) => GroupModel.fromJson(doc.data()))
+                  .toList(),
+            );
+            syncPrayerNotifications();
+          },
+          onError: (e) {
+            // ignore: avoid_print
+            print('Listen to groups error: $e');
+          },
+        );
 
     // Listen to groups where user has sent a pending join request
     _pendingGroupsSub = _firestore
@@ -256,10 +261,12 @@ class GroupController extends GetxController {
         final gName = (data['name'] as String?)?.trim() ?? 'Namaz Group';
         final invCode = (data['inviteCode'] as String?)?.trim() ?? '';
         final city = (data['city'] as String?)?.trim() ?? '';
-        final memberUids =
-            List<String>.from(data['memberUids'] as List<dynamic>? ?? []);
+        final memberUids = List<String>.from(
+          data['memberUids'] as List<dynamic>? ?? [],
+        );
         final pendingUids = List<String>.from(
-            data['pendingRequestUids'] as List<dynamic>? ?? []);
+          data['pendingRequestUids'] as List<dynamic>? ?? [],
+        );
 
         resultsMap[gId] = {
           'groupId': gId,
@@ -278,8 +285,10 @@ class GroupController extends GetxController {
       }
 
       // 1a. Try lookup in groupInvites
-      final inviteDoc =
-          await _firestore.collection('groupInvites').doc(upperCode).get();
+      final inviteDoc = await _firestore
+          .collection('groupInvites')
+          .doc(upperCode)
+          .get();
       if (inviteDoc.exists && inviteDoc.data() != null) {
         final gId = inviteDoc.data()!['groupId'] as String?;
         if (gId != null && gId.isNotEmpty) {
@@ -310,8 +319,10 @@ class GroupController extends GetxController {
       }
 
       // 2. Search by group name (case-insensitive substring)
-      final allGroupsQuery =
-          await _firestore.collection('groups').limit(50).get();
+      final allGroupsQuery = await _firestore
+          .collection('groups')
+          .limit(50)
+          .get();
       final lowerQ = q.toLowerCase();
       for (final doc in allGroupsQuery.docs) {
         final data = doc.data();
@@ -567,9 +578,7 @@ class GroupController extends GetxController {
         return false;
       }
 
-      await docRef.update({
-        'members': membersList,
-      });
+      await docRef.update({'members': membersList});
 
       Get.snackbar(
         '👑 অ্যাডমিন যুক্ত করা হয়েছে',
@@ -652,9 +661,7 @@ class GroupController extends GetxController {
         return false;
       }
 
-      await docRef.update({
-        'members': membersList,
-      });
+      await docRef.update({'members': membersList});
 
       Get.snackbar(
         'পদবী পরিবর্তন',
@@ -714,10 +721,7 @@ class GroupController extends GetxController {
         }
       }
 
-      await docRef.update({
-        'adminUid': newAdminUid,
-        'members': membersList,
-      });
+      await docRef.update({'adminUid': newAdminUid, 'members': membersList});
 
       Get.snackbar(
         '👑 ওনারশিপ ট্রান্সফার সম্পন্ন',
@@ -821,7 +825,8 @@ class GroupController extends GetxController {
       final storage = GetStorage();
       for (final name in AppConstants.namazNames) {
         storage.remove(
-            'immediate_alert_${name}_${now.year}_${now.month}_${now.day}');
+          'immediate_alert_${name}_${now.year}_${now.month}_${now.day}',
+        );
       }
 
       // Reschedule notifications with new custom times safely
@@ -895,13 +900,8 @@ class GroupController extends GetxController {
                 (item) => item.id == preferredGroupId,
                 orElse: () => activeGroups.first,
               );
-        await GetStorage().write(
-          AppConstants.keyAdhanVolume,
-          group.notificationSettings.adhanVolumePercent,
-        );
-        await AdhanAudioService.setVolume(
-          volumePercent: group.notificationSettings.adhanVolumePercent,
-        );
+        // Adhan volume is personal per member (stored locally), so the
+        // group's settings must not override it here.
         await _scheduleGroupNotifications(
           group,
           allowImmediateAlert: allowImmediateAlert,
@@ -924,7 +924,8 @@ class GroupController extends GetxController {
             allowImmediateAlert: allowImmediateAlert,
           );
           debugPrint(
-              '🔔 [Sync] User has no group. Scheduled strictly from API prayer times.');
+            '🔔 [Sync] User has no group. Scheduled strictly from API prayer times.',
+          );
         }
       }
     } catch (e) {
@@ -1025,8 +1026,12 @@ class GroupController extends GetxController {
 
     int notifId = 200;
 
+    final storage = GetStorage();
     for (final name in AppConstants.namazNames) {
-      if (enabledMap[name] == true) {
+      // Member's own on/off choice for this prayer (default: on)
+      final personalEnabled =
+          (storage.read(AppConstants.prayerEnabledKey(name)) as bool?) ?? true;
+      if (enabledMap[name] == true && personalEnabled) {
         // Prefer custom prayer time if set by group admin, else fallback to API
         String? timeStr = group.customPrayerTimes[name];
         timeStr ??= prayerTimes?.allPrayers[name];
@@ -1083,9 +1088,7 @@ class GroupController extends GetxController {
   }
 
   /// Leave a group
-  Future<bool> leaveGroup({
-    required String groupId,
-  }) async {
+  Future<bool> leaveGroup({required String groupId}) async {
     isLoading.value = true;
     errorMessage.value = '';
 
@@ -1111,8 +1114,9 @@ class GroupController extends GetxController {
       }
 
       final leavingMember = group.members[memberIndex];
-      final remainingMembers =
-          group.members.where((m) => m.uid != user.uid).toList();
+      final remainingMembers = group.members
+          .where((m) => m.uid != user.uid)
+          .toList();
 
       if (remainingMembers.isEmpty) {
         // If user is the ONLY member, delete the group entirely

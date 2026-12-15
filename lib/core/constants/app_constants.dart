@@ -20,6 +20,11 @@ class AppConstants {
   static const keyNotificationOffset = 'notification_offset';
   static const keyAdhanVolume = 'adhan_volume_percent';
   static const keyOnboarded = 'onboarded';
+
+  /// Personal (per device) on/off for each prayer's adhan notification.
+  /// Not stored in the group — every member decides for themselves.
+  static String prayerEnabledKey(String namazName) =>
+      'prayer_notif_enabled_$namazName';
   static const keyFcmToken = 'fcm_token';
 
   // Namaz names

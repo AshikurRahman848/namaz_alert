@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:namaz_alert/core/constants/app_colors.dart';
 import 'package:namaz_alert/core/constants/app_constants.dart';
@@ -26,8 +27,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   late String _groupId;
   final TextEditingController _hadithTextCtrl = TextEditingController();
-  final TextEditingController _narratorCtrl =
-      TextEditingController(text: 'সহীহ বুখারী');
+  final TextEditingController _narratorCtrl = TextEditingController(
+    text: 'সহীহ বুখারী',
+  );
 
   bool _sendingHadith = false;
   int? _adhanVolumePercent;
@@ -57,6 +59,30 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   GroupModel? get _group => _groupCtrl.getGroupById(_groupId);
+
+  /// Personal on/off for a prayer's adhan notification (default: on).
+  bool _isPrayerNotifOn(String prayer) =>
+      (GetStorage().read(AppConstants.prayerEnabledKey(prayer)) as bool?) ??
+      true;
+
+  Future<void> _togglePrayerNotif(
+    String groupId,
+    String prayer,
+    bool enabled,
+  ) async {
+    await GetStorage().write(AppConstants.prayerEnabledKey(prayer), enabled);
+    if (mounted) setState(() {});
+    await _groupCtrl.syncPrayerNotifications(preferredGroupId: groupId);
+    final bn = _namazIcons[prayer]?['bn'] ?? prayer;
+    Get.snackbar(
+      enabled ? '🔔 চালু হয়েছে' : '🔕 বন্ধ হয়েছে',
+      enabled
+          ? '$bn এর আজান নোটিফিকেশন আসবে'
+          : '$bn এর আজান নোটিফিকেশন আর আসবে না',
+      snackPosition: SnackPosition.BOTTOM,
+      duration: const Duration(seconds: 2),
+    );
+  }
 
   Future<void> _loadCityPrayerTimes() async {
     final group = _group;
@@ -147,7 +173,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
   /// Pick manual office prayer time for a prayer (e.g. Dhuhr at 1:30 PM)
   Future<void> _pickPrayerTime(
-      BuildContext context, String prayerName, String? currentTime) async {
+    BuildContext context,
+    String prayerName,
+    String? currentTime,
+  ) async {
     try {
       final initial = _stringToTimeOfDay(currentTime);
 
@@ -250,14 +279,15 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
     return Obx(() {
       final group = _group;
       if (group == null) {
-        return const Scaffold(
-          body: Center(child: Text('গ্রুপটি পাওয়া যায়নি')),
-        );
+        return const Scaffold(body: Center(child: Text('গ্রুপটি পাওয়া যায়নি')));
       }
 
       final isAdmin = group.isAdmin(_authCtrl.currentUser.value?.uid ?? '');
       final settings = group.notificationSettings;
-      final sliderVolume = _adhanVolumePercent ?? settings.adhanVolumePercent;
+      // Adhan volume is a personal (per-device) setting — every member sets their own.
+      final sliderVolume =
+          _adhanVolumePercent ??
+          ((GetStorage().read(AppConstants.keyAdhanVolume) as int?) ?? 100);
 
       return Scaffold(
         backgroundColor: const Color(0xFFF0F4F0),
@@ -271,8 +301,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           elevation: 0,
           actions: [
             IconButton(
-              icon: const Icon(Icons.notifications_active_rounded,
-                  color: Colors.white),
+              icon: const Icon(
+                Icons.notifications_active_rounded,
+                color: Colors.white,
+              ),
               tooltip: '৫ সেকেন্ডে আজান পরীক্ষা',
               onPressed: () async {
                 await NotificationService.scheduleTestNotification(seconds: 5);
@@ -362,7 +394,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         if (isAdmin)
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.accent,
                               borderRadius: BorderRadius.circular(20),
@@ -386,7 +420,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         GestureDetector(
                           onTap: () {
                             Clipboard.setData(
-                                ClipboardData(text: group.inviteCode));
+                              ClipboardData(text: group.inviteCode),
+                            );
                             Get.snackbar(
                               '📋 কপি হয়েছে!',
                               'ইনভাইট কোড ${group.inviteCode} কপি হয়েছে। সহকর্মীদের সাথে শেয়ার করুন।',
@@ -398,7 +433,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 6),
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(10),
@@ -417,8 +454,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                const Icon(Icons.copy,
-                                    color: Colors.white70, size: 14),
+                                const Icon(
+                                  Icons.copy,
+                                  color: Colors.white70,
+                                  size: 14,
+                                ),
                               ],
                             ),
                           ),
@@ -426,8 +466,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         // Offset pill
                         Row(
                           children: [
-                            const Icon(Icons.alarm,
-                                color: AppColors.accent, size: 15),
+                            const Icon(
+                              Icons.alarm,
+                              color: AppColors.accent,
+                              size: 15,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               '${settings.offsetMinutes} মিনিট আগে অ্যালার্ট',
@@ -447,79 +490,87 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
 
               const SizedBox(height: 20),
 
-              if (isAdmin)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.volume_up_rounded,
-                              color: AppColors.primary),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'আজানের ভলিউম',
-                              style: GoogleFonts.nunito(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.textDark,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '$sliderVolume%',
-                            style: GoogleFonts.nunito(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Slider(
-                        value: sliderVolume.toDouble(),
-                        min: 0,
-                        max: 100,
-                        divisions: 10,
-                        label: '$sliderVolume%',
-                        activeColor: AppColors.primary,
-                        onChanged: (value) {
-                          setState(() {
-                            _adhanVolumePercent = value.round();
-                          });
-                          AdhanAudioService.setVolume(
-                            volumePercent: value.round(),
-                          );
-                        },
-                        onChangeEnd: (value) async {
-                          final volume = value.round();
-                          final updated = settings.copyWith(
-                            adhanVolumePercent: volume,
-                          );
-                          await AdhanAudioService.setVolume(
-                            volumePercent: volume,
-                          );
-                          await _groupCtrl.updateNotificationSettings(
-                            group.id,
-                            updated,
-                          );
-                          if (mounted) {
-                            setState(() {
-                              _adhanVolumePercent = null;
-                            });
-                          }
-                        },
-                      ),
-                    ],
-                  ),
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
                 ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.volume_up_rounded,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'আজানের ভলিউম',
+                            style: GoogleFonts.nunito(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textDark,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '$sliderVolume%',
+                          style: GoogleFonts.nunito(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 32, top: 2),
+                      child: Text(
+                        'শুধু আপনার ফোনের জন্য — প্রত্যেকে নিজের মতো সেট করতে পারবেন',
+                        style: GoogleFonts.nunito(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ),
+                    Slider(
+                      value: sliderVolume.toDouble(),
+                      min: 0,
+                      max: 100,
+                      divisions: 10,
+                      label: '$sliderVolume%',
+                      activeColor: AppColors.primary,
+                      onChanged: (value) {
+                        setState(() {
+                          _adhanVolumePercent = value.round();
+                        });
+                        AdhanAudioService.setVolume(
+                          volumePercent: value.round(),
+                        );
+                      },
+                      onChangeEnd: (value) async {
+                        final volume = value.round();
+                        // Saved only on this device; not shared with the group.
+                        await AdhanAudioService.setVolume(
+                          volumePercent: volume,
+                        );
+                        if (mounted) {
+                          setState(() {
+                            _adhanVolumePercent = null;
+                          });
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ),
 
               // ── 2. Office Prayer Times Section ───────────────────────
               Container(
@@ -546,8 +597,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                             color: AppColors.primary.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.access_time_filled,
-                              color: AppColors.primary, size: 20),
+                          child: const Icon(
+                            Icons.access_time_filled,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -564,8 +618,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                               ),
                               Text(
                                 isAdmin
-                                    ? 'ঘড়ির আইকনে ট্যাপ করে অফিসের জামায়াতের সময় ম্যানুয়ালি সেট করুন'
-                                    : 'অফিস এডমিন কর্তৃক নির্ধারিত জামায়াতের সময়সূচি',
+                                    ? 'ঘড়ির আইকনে ট্যাপ করে অফিসের জামায়াতের সময় ম্যানুয়ালি সেট করুন\nসুইচ দিয়ে যেকোনো ওয়াক্তের আজান নিজের জন্য চালু/বন্ধ করুন'
+                                    : 'অফিস এডমিন কর্তৃক নির্ধারিত জামায়াতের সময়সূচি\nসুইচ দিয়ে যেকোনো ওয়াক্তের আজান নিজের জন্য চালু/বন্ধ করুন',
                                 style: GoogleFonts.nunito(
                                   fontSize: 11,
                                   color: AppColors.textGrey,
@@ -578,25 +632,30 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                     ),
                     const SizedBox(height: 16),
                     ...AppConstants.namazNames.map((prayer) {
-                      final info = _namazIcons[prayer] ??
+                      final info =
+                          _namazIcons[prayer] ??
                           {
                             'icon': Icons.access_time,
                             'emoji': '🕌',
-                            'bn': prayer
+                            'bn': prayer,
                           };
-                      final isCustom =
-                          group.customPrayerTimes.containsKey(prayer);
+                      final isCustom = group.customPrayerTimes.containsKey(
+                        prayer,
+                      );
 
                       // Time logic: use group custom time if set, otherwise city API default
                       final timeRaw = isCustom
                           ? group.customPrayerTimes[prayer]
                           : _cityPrayerTimes?.allPrayers[prayer];
                       final displayTime = _formatTimeStr(timeRaw);
+                      final notifOn = _isPrayerNotifOn(prayer);
 
                       return Container(
                         margin: const EdgeInsets.only(bottom: 8),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 10),
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: isCustom
                               ? const Color(0xFFE8F5E9)
@@ -610,14 +669,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         ),
                         child: Row(
                           children: [
-                            Text(info['emoji'] as String,
-                                style: const TextStyle(fontSize: 20)),
+                            Text(
+                              info['emoji'] as String,
+                              style: const TextStyle(fontSize: 20),
+                            ),
                             const SizedBox(width: 12),
-                            Column(
+                            Expanded(
+                              child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   '${info['bn']} ($prayer)',
+                                  overflow: TextOverflow.ellipsis,
                                   style: GoogleFonts.nunito(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w800,
@@ -626,7 +689,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                 ),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 1),
+                                    horizontal: 6,
+                                    vertical: 1,
+                                  ),
                                   decoration: BoxDecoration(
                                     color: isCustom
                                         ? AppColors.primary
@@ -648,7 +713,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                 ),
                               ],
                             ),
-                            const Spacer(),
+                            ),
                             Text(
                               displayTime,
                               style: GoogleFonts.nunito(
@@ -664,8 +729,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                               IconButton(
                                 constraints: const BoxConstraints(),
                                 padding: const EdgeInsets.all(6),
-                                icon: const Icon(Icons.edit_calendar_rounded,
-                                    color: AppColors.primary, size: 20),
+                                icon: const Icon(
+                                  Icons.edit_calendar_rounded,
+                                  color: AppColors.primary,
+                                  size: 20,
+                                ),
                                 tooltip: 'সময় পরিবর্তন করুন',
                                 onPressed: () =>
                                     _pickPrayerTime(context, prayer, timeRaw),
@@ -674,12 +742,32 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                                 IconButton(
                                   constraints: const BoxConstraints(),
                                   padding: const EdgeInsets.all(6),
-                                  icon: const Icon(Icons.restart_alt_rounded,
-                                      color: Colors.redAccent, size: 18),
+                                  icon: const Icon(
+                                    Icons.restart_alt_rounded,
+                                    color: Colors.redAccent,
+                                    size: 18,
+                                  ),
                                   tooltip: 'রিসেট (শহরের সময়)',
                                   onPressed: () => _resetPrayerTime(prayer),
                                 ),
                             ],
+                            const SizedBox(width: 4),
+                            Tooltip(
+                              message: notifOn
+                                  ? 'আজান নোটিফিকেশন চালু'
+                                  : 'আজান নোটিফিকেশন বন্ধ',
+                              child: Transform.scale(
+                                scale: 0.8,
+                                child: Switch(
+                                  value: notifOn,
+                                  activeThumbColor: AppColors.primary,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  onChanged: (v) =>
+                                      _togglePrayerNotif(group.id, prayer, v),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       );
@@ -716,8 +804,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                               color: const Color(0xFFFBF0D9),
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.menu_book_rounded,
-                                color: Color(0xFFB8860B), size: 20),
+                            child: const Icon(
+                              Icons.menu_book_rounded,
+                              color: Color(0xFFB8860B),
+                              size: 20,
+                            ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -752,12 +843,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         maxLines: 4,
                         minLines: 3,
                         style: GoogleFonts.nunito(
-                            fontSize: 14, fontWeight: FontWeight.w600),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                         decoration: InputDecoration(
                           hintText:
                               'হাদিস বা ইসলামিক রিমাইন্ডার এখানে লিখুন (অথবা নিচের বাটন চেপে অনলাইন থেকে লোড করুন)...',
                           hintStyle: GoogleFonts.nunito(
-                              fontSize: 13, color: Colors.grey.shade400),
+                            fontSize: 13,
+                            color: Colors.grey.shade400,
+                          ),
                           filled: true,
                           fillColor: const Color(0xFFF9FBF9),
                           border: OutlineInputBorder(
@@ -767,7 +862,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: const BorderSide(
-                                color: AppColors.primary, width: 1.5),
+                              color: AppColors.primary,
+                              width: 1.5,
+                            ),
                           ),
                         ),
                       ),
@@ -777,13 +874,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       TextFormField(
                         controller: _narratorCtrl,
                         style: GoogleFonts.nunito(
-                            fontSize: 13, fontWeight: FontWeight.w700),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
                         decoration: InputDecoration(
                           labelText: 'বর্ণনাকারী / রেফারেন্স',
                           hintText: 'যেমন: সহীহ বুখারী বা অফিস এডমিন',
                           isDense: true,
-                          prefixIcon: const Icon(Icons.bookmark_border,
-                              color: AppColors.primary, size: 18),
+                          prefixIcon: const Icon(
+                            Icons.bookmark_border,
+                            color: AppColors.primary,
+                            size: 18,
+                          ),
                           filled: true,
                           fillColor: const Color(0xFFF9FBF9),
                           border: OutlineInputBorder(
@@ -800,29 +902,38 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           // Button 1: Load from API
                           Expanded(
                             child: OutlinedButton.icon(
-                              onPressed:
-                                  _loadingHadithApi ? null : _loadHadithFromApi,
+                              onPressed: _loadingHadithApi
+                                  ? null
+                                  : _loadHadithFromApi,
                               icon: _loadingHadithApi
                                   ? const SizedBox(
                                       height: 14,
                                       width: 14,
                                       child: CircularProgressIndicator(
-                                          strokeWidth: 2))
-                                  : const Icon(Icons.auto_stories_rounded,
-                                      size: 16),
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.auto_stories_rounded,
+                                      size: 16,
+                                    ),
                               label: Text(
                                 _loadingHadithApi
                                     ? 'লোড হচ্ছে...'
                                     : 'অনলাইন থেকে আনুন',
                                 style: GoogleFonts.nunito(
-                                    fontWeight: FontWeight.w800, fontSize: 12),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
                               ),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: AppColors.primary,
-                                side:
-                                    const BorderSide(color: AppColors.primary),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
+                                side: const BorderSide(
+                                  color: AppColors.primary,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -834,29 +945,38 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                           // Button 2: Broadcast to group
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed:
-                                  _sendingHadith ? null : _broadcastHadith,
+                              onPressed: _sendingHadith
+                                  ? null
+                                  : _broadcastHadith,
                               icon: _sendingHadith
                                   ? const SizedBox(
                                       height: 14,
                                       width: 14,
                                       child: CircularProgressIndicator(
-                                          color: Colors.white, strokeWidth: 2))
-                                  : const Icon(Icons.send_rounded,
-                                      color: Colors.white, size: 16),
+                                        color: Colors.white,
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.send_rounded,
+                                      color: Colors.white,
+                                      size: 16,
+                                    ),
                               label: Text(
                                 _sendingHadith
                                     ? 'পাঠানো হচ্ছে...'
                                     : 'মেম্বারদের পাঠান',
                                 style: GoogleFonts.nunito(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12),
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
                               ),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -877,8 +997,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
-                    border:
-                        Border.all(color: Colors.amber.shade300, width: 1.5),
+                    border: Border.all(
+                      color: Colors.amber.shade300,
+                      width: 1.5,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.amber.withValues(alpha: 0.1),
@@ -899,8 +1021,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                               color: Colors.amber.shade100,
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(Icons.person_add_rounded,
-                                color: Colors.amber, size: 20),
+                            child: const Icon(
+                              Icons.person_add_rounded,
+                              color: Colors.amber,
+                              size: 20,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -928,88 +1053,91 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      ...group.joinRequests.map((req) => Container(
-                            margin: const EdgeInsets.only(bottom: 10),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: Colors.grey.shade50,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: Colors.grey.shade200),
-                            ),
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 18,
-                                  backgroundColor:
-                                      AppColors.primary.withValues(alpha: 0.1),
-                                  child: Text(
-                                    req.name.isNotEmpty
-                                        ? req.name.substring(0, 1).toUpperCase()
-                                        : 'U',
-                                    style: GoogleFonts.nunito(
-                                      color: AppColors.primary,
-                                      fontWeight: FontWeight.w900,
+                      ...group.joinRequests.map(
+                        (req) => Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade50,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.grey.shade200),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 18,
+                                backgroundColor: AppColors.primary.withValues(
+                                  alpha: 0.1,
+                                ),
+                                child: Text(
+                                  req.name.isNotEmpty
+                                      ? req.name.substring(0, 1).toUpperCase()
+                                      : 'U',
+                                  style: GoogleFonts.nunito(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      req.name,
+                                      style: GoogleFonts.nunito(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 14,
+                                        color: AppColors.textDark,
+                                      ),
                                     ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        req.name,
-                                        style: GoogleFonts.nunito(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 14,
-                                          color: AppColors.textDark,
-                                        ),
+                                    Text(
+                                      req.email,
+                                      style: GoogleFonts.nunito(
+                                        fontSize: 11,
+                                        color: AppColors.textGrey,
                                       ),
-                                      Text(
-                                        req.email,
-                                        style: GoogleFonts.nunito(
-                                          fontSize: 11,
-                                          color: AppColors.textGrey,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                                // Approve button
-                                IconButton(
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: const Color(0xFF1B5E20),
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.all(8),
-                                  ),
-                                  icon: const Icon(Icons.check, size: 18),
-                                  tooltip: 'অনুমোদন (Approve)',
-                                  onPressed: () =>
-                                      _groupCtrl.approveJoinRequest(
-                                    groupId: group.id,
-                                    request: req,
-                                  ),
+                              ),
+                              // Approve button
+                              IconButton(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFF1B5E20),
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.all(8),
                                 ),
-                                const SizedBox(width: 6),
-                                // Reject button
-                                IconButton(
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Colors.red.shade50,
-                                    foregroundColor: Colors.red.shade700,
-                                    padding: const EdgeInsets.all(8),
-                                  ),
-                                  icon: const Icon(Icons.close, size: 18),
-                                  tooltip: 'বাতিল (Reject)',
-                                  onPressed: () => _groupCtrl.rejectJoinRequest(
-                                    groupId: group.id,
-                                    request: req,
-                                  ),
+                                icon: const Icon(Icons.check, size: 18),
+                                tooltip: 'অনুমোদন (Approve)',
+                                onPressed: () => _groupCtrl.approveJoinRequest(
+                                  groupId: group.id,
+                                  request: req,
                                 ),
-                              ],
-                            ),
-                          )),
+                              ),
+                              const SizedBox(width: 6),
+                              // Reject button
+                              IconButton(
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.red.shade50,
+                                  foregroundColor: Colors.red.shade700,
+                                  padding: const EdgeInsets.all(8),
+                                ),
+                                icon: const Icon(Icons.close, size: 18),
+                                tooltip: 'বাতিল (Reject)',
+                                onPressed: () => _groupCtrl.rejectJoinRequest(
+                                  groupId: group.id,
+                                  request: req,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -1042,37 +1170,40 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    ...group.members.map((m) => ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            backgroundColor:
-                                AppColors.primary.withValues(alpha: 0.1),
-                            child: Text(
-                              m.name.isNotEmpty
-                                  ? m.name.substring(0, 1).toUpperCase()
-                                  : 'U',
-                              style: GoogleFonts.nunito(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
+                    ...group.members.map(
+                      (m) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          backgroundColor: AppColors.primary.withValues(
+                            alpha: 0.1,
                           ),
-                          title: Text(
-                            m.name,
+                          child: Text(
+                            m.name.isNotEmpty
+                                ? m.name.substring(0, 1).toUpperCase()
+                                : 'U',
                             style: GoogleFonts.nunito(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w900,
                             ),
                           ),
-                          subtitle: Text(
-                            m.email,
-                            style: GoogleFonts.nunito(
-                              fontSize: 12,
-                              color: AppColors.textGrey,
-                            ),
+                        ),
+                        title: Text(
+                          m.name,
+                          style: GoogleFonts.nunito(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
                           ),
-                          trailing: _buildMemberTrailing(group, m, isAdmin),
-                        )),
+                        ),
+                        subtitle: Text(
+                          m.email,
+                          style: GoogleFonts.nunito(
+                            fontSize: 12,
+                            color: AppColors.textGrey,
+                          ),
+                        ),
+                        trailing: _buildMemberTrailing(group, m, isAdmin),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1109,7 +1240,10 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   Widget? _buildMemberTrailing(
-      GroupModel group, GroupMember m, bool isViewerAdmin) {
+    GroupModel group,
+    GroupMember m,
+    bool isViewerAdmin,
+  ) {
     final currentUid = _authCtrl.currentUser.value?.uid ?? '';
     final isPrimary = m.uid == group.adminUid;
 
@@ -1154,8 +1288,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
           ),
           if (isViewerAdmin && m.uid != currentUid)
             PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert,
-                  size: 18, color: AppColors.textGrey),
+              icon: const Icon(
+                Icons.more_vert,
+                size: 18,
+                color: AppColors.textGrey,
+              ),
               padding: EdgeInsets.zero,
               onSelected: (val) {
                 if (val == 'demote') {
@@ -1167,11 +1304,16 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
                   value: 'demote',
                   child: Row(
                     children: [
-                      Icon(Icons.remove_moderator_outlined,
-                          size: 18, color: Colors.orange),
+                      Icon(
+                        Icons.remove_moderator_outlined,
+                        size: 18,
+                        color: Colors.orange,
+                      ),
                       SizedBox(width: 8),
-                      Text('অ্যাডমিন পদ বাতিল করুন',
-                          style: TextStyle(fontSize: 13)),
+                      Text(
+                        'অ্যাডমিন পদ বাতিল করুন',
+                        style: TextStyle(fontSize: 13),
+                      ),
                     ],
                   ),
                 ),
@@ -1195,10 +1337,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         icon: const Icon(Icons.add_moderator_rounded, size: 15),
         label: Text(
           'এডমিন করুন',
-          style: GoogleFonts.nunito(
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-          ),
+          style: GoogleFonts.nunito(fontSize: 11, fontWeight: FontWeight.w800),
         ),
         onPressed: () => _confirmMakeAdmin(context, group, m),
       );
@@ -1208,26 +1347,37 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   void _confirmMakeAdmin(
-      BuildContext context, GroupModel group, GroupMember member) {
+    BuildContext context,
+    GroupModel group,
+    GroupMember member,
+  ) {
     Get.dialog(
       AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            const Icon(Icons.admin_panel_settings_rounded,
-                color: Color(0xFF1B5E20), size: 24),
+            const Icon(
+              Icons.admin_panel_settings_rounded,
+              color: Color(0xFF1B5E20),
+              size: 24,
+            ),
             const SizedBox(width: 8),
             Text(
               'গ্রুপ অ্যাডমিন করুন',
-              style:
-                  GoogleFonts.nunito(fontWeight: FontWeight.w900, fontSize: 18),
+              style: GoogleFonts.nunito(
+                fontWeight: FontWeight.w900,
+                fontSize: 18,
+              ),
             ),
           ],
         ),
         content: Text(
           'আপনি কি "${member.name}" কে এই গ্রুপের অ্যাডমিন করতে চান?\n\nঅ্যাডমিন হিসেবে তিনি নামাজের সময় নির্ধারণ, নোটিফিকেশন সেটিংস পরিবর্তন এবং নতুন মেম্বারদের যোগদানের অনুরোধ অনুমোদন করতে পারবেন।',
           style: GoogleFonts.nunito(
-              fontSize: 13, color: AppColors.textDark, height: 1.5),
+            fontSize: 13,
+            color: AppColors.textDark,
+            height: 1.5,
+          ),
         ),
         actions: [
           TextButton(
@@ -1235,7 +1385,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             child: Text(
               'বাতিল',
               style: GoogleFonts.nunito(
-                  fontWeight: FontWeight.w700, color: AppColors.textGrey),
+                fontWeight: FontWeight.w700,
+                color: AppColors.textGrey,
+              ),
             ),
           ),
           ElevatedButton(
@@ -1243,7 +1395,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               backgroundColor: const Color(0xFF1B5E20),
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: () async {
               Get.back();
@@ -1263,19 +1416,27 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
   }
 
   void _confirmDemoteAdmin(
-      BuildContext context, GroupModel group, GroupMember member) {
+    BuildContext context,
+    GroupModel group,
+    GroupMember member,
+  ) {
     Get.dialog(
       AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            const Icon(Icons.remove_moderator_rounded,
-                color: Colors.orange, size: 24),
+            const Icon(
+              Icons.remove_moderator_rounded,
+              color: Colors.orange,
+              size: 24,
+            ),
             const SizedBox(width: 8),
             Text(
               'অ্যাডমিন পদ বাতিল',
-              style:
-                  GoogleFonts.nunito(fontWeight: FontWeight.w900, fontSize: 18),
+              style: GoogleFonts.nunito(
+                fontWeight: FontWeight.w900,
+                fontSize: 18,
+              ),
             ),
           ],
         ),
@@ -1289,7 +1450,9 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
             child: Text(
               'বাতিল',
               style: GoogleFonts.nunito(
-                  fontWeight: FontWeight.w700, color: AppColors.textGrey),
+                fontWeight: FontWeight.w700,
+                color: AppColors.textGrey,
+              ),
             ),
           ),
           ElevatedButton(
@@ -1297,7 +1460,8 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
               backgroundColor: Colors.orange.shade800,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12)),
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: () async {
               Get.back();
@@ -1338,8 +1502,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            const Icon(Icons.exit_to_app_rounded,
-                color: Colors.redAccent, size: 24),
+            const Icon(
+              Icons.exit_to_app_rounded,
+              color: Colors.redAccent,
+              size: 24,
+            ),
             const SizedBox(width: 8),
             Text(
               'গ্রুপ ত্যাগ নিশ্চিতকরণ',
